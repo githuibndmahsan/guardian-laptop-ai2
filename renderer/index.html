@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Guardian Laptop AI2</title>
+
+    <script defer src="../node_modules/face-api.js/dist/face-api.min.js"></script>
+
+    <style>
+        body {
+            background: #0a0a1f;
+            color: #00f3ff;
+            font-family: monospace;
+            text-align: center;
+            padding: 20px;
+        }
+
+        video {
+            width: 500px;
+            border: 3px solid cyan;
+            border-radius: 10px;
+        }
+
+        button {
+            background: #00aaff;
+            color: white;
+            padding: 12px 20px;
+            border: none;
+            margin: 10px;
+            cursor: pointer;
+            border-radius: 6px;
+        }
+
+        .status {
+            border: 2px solid cyan;
+            padding: 15px;
+            margin: 20px;
+            border-radius: 10px;
+        }
+
+        input {
+            padding: 10px;
+            margin: 10px;
+        }
+    </style>
+</head>
+
+<body>
+
+<h1>🔒 GUARDIAN LAPTOP AI2</h1>
+
+<div class="status">
+    <p>Security Mode: <span id="mode">OFF</span></p>
+    <p id="ownerStatus">OWNER: NOT REGISTERED</p>
+</div>
+
+<!-- CAMERA -->
+<video id="video" autoplay muted playsinline></video>
+
+<br>
+
+<input type="password" id="passkey" placeholder="Enter Passkey">
+<br>
+<button onclick="unlockOwner()">Unlock Owner Setup</button>
+
+<br>
+<button onclick="startSystem()">Start Monitoring</button>
+
+<script>
+
+const PASSKEY = "9009";
+let ownerDescriptor = null;
+let systemRunning = false;
+
+// ================= CAMERA =================
+async function startCamera() {
+    const video = document.getElementById("video");
+
+    const stream = await navigator.mediaDevices.getUserMedia({
+        video: true,
+        audio: false
+    });
+
+    video.srcObject = stream;
+
+    return new Promise(resolve => {
+        video.onloadedmetadata = () => {
+            video.play();
+            console.log("📷 Camera started");
+            resolve();
+        };
+    });
+}
+
+// ================= MODELS =================
+async function loadModels() {
+    const MODEL_URL = "../models";
+
+    await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
+    await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
+    await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL);
+
+    console.log("🧠 Models loaded");
+}
+
+// ================= OWNER REGISTER =================
+async function registerOwner() {
+
+    alert("📸 Look at camera for owner registration...");
+
+    await loadModels();
+
+    const video = document.getElementById("video");
+
+    let descriptor = null;
+
+    for (let i = 0; i < 20; i++) {
+
+        const detection = await faceapi.detectSingleFace(
+            video,
+            new faceapi.TinyFaceDetectorOptions()
+        ).withFaceLandmarks().withFaceDescriptor();
+
+        if (detection) {
+            descriptor = detection.descriptor;
+            console.log("👤 Capturing face...");
+        }
+
+        await new Promise(r => setTimeout(r, 300));
+    }
+
+    if (!descriptor) {
+        alert("❌ Face not detected. Improve lighting.");
+        return;
+    }
+
+    ownerDescriptor = descriptor;
+
+    document.getElementById("ownerStatus").innerText =
+        "OWNER: REGISTERED ✅";
+
+    alert("🎉 Owner registered successfully!");
+}
+
+// ================= PASSKEY =================
+function unlockOwner() {
+
+    const input = document.getElementById("passkey").value;
+
+    if (input === PASSKEY) {
+        registerOwner();
+    } else {
+        alert("❌ Wrong passkey");
+    }
+}
+
+// ================= START SYSTEM =================
+async function startSystem() {
+
+    if (!ownerDescriptor) {
+        alert("Register owner first!");
+        return;
+    }
+
+    document.getElementById("mode").innerText = "ACTIVE";
+
+    systemRunning = true;
+
+    await loadModels();
+
+    setInterval(checkIntruder, 3000);
+
+    console.log("🚀 System started");
+}
+
+// ================= INTRUDER CHECK =================
+async function checkIntruder() {
+
+    if (!systemRunning || !ownerDescriptor) return;
+
+    const video = document.getElementById("video");
+
+    const detection = await faceapi.detectSingleFace(
+        video,
+        new faceapi.TinyFaceDetectorOptions()
+    ).withFaceLandmarks().withFaceDescriptor();
+
+    if (!detection) return;
+
+    const distance = faceapi.euclideanDistance(
+        ownerDescriptor,
+        detection.descriptor
+    );
+
+    console.log("Distance:", distance);
+
+    if (distance > 0.55) {
+        alert("🚨 INTRUDER DETECTED!");
+        lockSystem();
+    }
+}
+
+// ================= LOCK SYSTEM =================
+function lockSystem() {
+
+    document.body.innerHTML = `
+        <h1 style="color:red;margin-top:200px;">
+        🔒 SYSTEM LOCKED - INTRUDER DETECTED
+        </h1>
+    `;
+}
+
+// ================= INIT =================
+window.onload = async () => {
+    await startCamera();
+};
+
+</script>
+
+</body>
+</html>
